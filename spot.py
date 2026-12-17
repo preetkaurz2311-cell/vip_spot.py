@@ -122,12 +122,18 @@ def main_menu():
         ),
         InlineKeyboardButton(
             "📺 DEMO",
-            callback_data="demo"
+            callback_data="demo":
+        bot.answer_callback_query(
+        call.id,
+        url="https://t.me/+YbsAOLv2JJEwZGE1"   
         ),
         InlineKeyboardButton(
             "🔎 My Plan",
             callback_data="plan"
-        ),
+        ),InlineKeyboardButton(
+            "⬅️ Back",
+            callback_data="back"
+        )
         InlineKeyboardButton(
             "💬 Contact Support",
             callback_data="support"
