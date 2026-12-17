@@ -1,3 +1,4 @@
+
 import os
 import sqlite3
 import threading
@@ -7,9 +8,9 @@ import telebot
 from datetime import datetime, timedelta
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
-# =================================
+# =====================================
 # CONFIGURATION
-# =================================
+# =====================================
 
 TOKEN = os.getenv("BOT_TOKEN")
 
@@ -20,8 +21,12 @@ bot = telebot.TeleBot(TOKEN)
 
 ADMIN_ID = 8280336928
 UPI_ID = "paytm.s3f4ais@pty"
+
+DEMO_LINK = "https://t.me/+YbsAOLv2JJEwZGE1"
+SUPPORT_LINK = "https://t.me/VIPSUPPORRTBOT"
+
 QR_IMAGE_PATH = "qr.png"
-DB_PATH = "subscriptions.db"
+DB_PATH = os.getenv("DB_PATH", "subscriptions.db")
 
 conn = sqlite3.connect(
     DB_PATH,
@@ -32,11 +37,12 @@ conn = sqlite3.connect(
 conn.row_factory = sqlite3.Row
 db_lock = threading.Lock()
 
-# =================================
-# DATABASE SETUP
-# =================================
+# =====================================
+# DATABASE
+# =====================================
 
 with db_lock:
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS subscriptions (
             user_id INTEGER PRIMARY KEY,
@@ -48,9 +54,9 @@ with db_lock:
     conn.execute("""
         CREATE TABLE IF NOT EXISTS drafts (
             user_id INTEGER PRIMARY KEY,
-            plan TEXT,
-            price INTEGER,
-            days INTEGER
+            plan TEXT NOT NULL,
+            price INTEGER NOT NULL,
+            days INTEGER NOT NULL
         )
     """)
 
@@ -70,9 +76,9 @@ with db_lock:
     conn.commit()
 
 
-# =================================
-# WELCOME MESSAGE
-# =================================
+# =====================================
+# MESSAGES
+# =====================================
 
 WELCOME_MESSAGE = """
 🔥 WELCOME TO VIP STORE 🔥
@@ -85,11 +91,6 @@ Welcome! We're glad to have you here.
 
 👇 Select an option below:
 """
-
-
-# =================================
-# VIP MESSAGE
-# =================================
 
 VIP_MESSAGE = """
 ⚡ VIP
@@ -107,9 +108,9 @@ VIP_MESSAGE = """
 """
 
 
-# =================================
+# =====================================
 # MAIN MENU
-# =================================
+# =====================================
 
 def main_menu():
 
@@ -122,30 +123,24 @@ def main_menu():
         ),
         InlineKeyboardButton(
             "📺 DEMO",
-            callback_data="demo":
-        bot.answer_callback_query(
-        call.id,
-        url="https://t.me/+YbsAOLv2JJEwZGE1"   
+            url=DEMO_LINK
         ),
         InlineKeyboardButton(
             "🔎 My Plan",
             callback_data="plan"
-        ),InlineKeyboardButton(
-            "⬅️ Back",
-            callback_data="back"
-        )
+        ),
         InlineKeyboardButton(
             "💬 Contact Support",
-            callback_data="support"
+            url=SUPPORT_LINK
         )
     )
 
     return keyboard
 
 
-# =================================
-# VIP PLANS
-# =================================
+# =====================================
+# VIP PLANS MENU
+# =====================================
 
 def vip_menu():
 
@@ -173,9 +168,9 @@ def vip_menu():
     return keyboard
 
 
-# =================================
-# ADMIN PAYMENT BUTTONS
-# =================================
+# =====================================
+# ADMIN APPROVAL BUTTONS
+# =====================================
 
 def admin_payment_menu(payment_id):
 
@@ -195,9 +190,9 @@ def admin_payment_menu(payment_id):
     return keyboard
 
 
-# =================================
-# START COMMAND
-# =================================
+# =====================================
+# START
+# =====================================
 
 @bot.message_handler(commands=["start"])
 def start(message):
@@ -209,33 +204,37 @@ def start(message):
     )
 
 
-# =================================
+# =====================================
 # CANCEL PAYMENT
-# =================================
+# =====================================
 
 @bot.message_handler(commands=["cancel"])
 def cancel(message):
 
     with db_lock:
+
         conn.execute(
             "DELETE FROM drafts WHERE user_id = ?",
             (message.from_user.id,)
         )
+
         conn.commit()
 
     bot.send_message(
         message.chat.id,
-        "❌ Payment process cancelled."
+        "❌ Payment process cancelled.",
+        reply_markup=main_menu()
     )
 
 
-# =================================
-# PLAN SELECTION
-# =================================
+# =====================================
+# SELECT PLAN AND SHOW QR
+# =====================================
 
 def select_plan(user_id, chat_id, plan, price, days):
 
     with db_lock:
+
         conn.execute("""
             INSERT OR REPLACE INTO drafts
             (user_id, plan, price, days)
@@ -249,17 +248,18 @@ def select_plan(user_id, chat_id, plan, price, days):
         f"💎 Plan: {plan}\n"
         f"💰 Amount: ₹{price}\n"
         f"📅 Duration: {days} days\n\n"
-        f"UPI ID: {UPI_ID}\n\n"
+        f"💵 UPI ID: {UPI_ID}\n\n"
         "1. Scan the QR code or pay using the UPI ID.\n"
         "2. Pay the exact amount.\n"
         "3. Send your payment screenshot here.\n\n"
-        "⚠️ Your subscription activates only after admin verification.\n\n"
+        "⚠️ Subscription activates only after admin verification.\n\n"
         "Send /cancel to cancel."
     )
 
     if os.path.exists(QR_IMAGE_PATH):
 
         with open(QR_IMAGE_PATH, "rb") as qr:
+
             bot.send_photo(
                 chat_id,
                 qr,
@@ -274,9 +274,9 @@ def select_plan(user_id, chat_id, plan, price, days):
         )
 
 
-# =================================
+# =====================================
 # RECEIVE PAYMENT SCREENSHOT
-# =================================
+# =====================================
 
 @bot.message_handler(content_types=["photo"])
 def receive_screenshot(message):
@@ -292,6 +292,7 @@ def receive_screenshot(message):
         ).fetchone()
 
         if not draft:
+
             bot.send_message(
                 chat_id,
                 "❌ Please select a subscription plan first."
@@ -338,7 +339,7 @@ def receive_screenshot(message):
         f"💎 Plan: {draft['plan']}\n"
         f"💰 Amount: ₹{draft['price']}\n"
         f"📅 Duration: {draft['days']} days\n\n"
-        "⚠️ Verify the actual UPI transaction before approving."
+        "⚠️ Verify the actual UPI transaction before approval."
     )
 
     try:
@@ -355,7 +356,7 @@ def receive_screenshot(message):
             "✅ PAYMENT SCREENSHOT SUBMITTED!\n\n"
             f"🆔 Request ID: #{payment_id}\n"
             "⏳ Waiting for admin verification.\n\n"
-            "Your subscription will activate after approval."
+            "Your subscription activates after approval."
         )
 
     except Exception as e:
@@ -364,14 +365,14 @@ def receive_screenshot(message):
 
         bot.send_message(
             chat_id,
-            "⚠️ Your request was saved, but admin notification failed. "
+            "⚠️ Request saved, but admin notification failed. "
             "Please contact support."
         )
 
 
-# =================================
-# BUTTON CALLBACKS
-# =================================
+# =====================================
+# ALL BUTTON CALLBACKS
+# =====================================
 
 @bot.callback_query_handler(func=lambda call: True)
 def callbacks(call):
@@ -425,24 +426,6 @@ def callbacks(call):
             name,
             price,
             days
-        )
-
-    # DEMO
-
-    elif call.data == "demo":
-
-        bot.answer_callback_query(
-            call.id,
-            url="https://t.me/+YbsAOLv2JJEwZGE1"
-        )
-
-    # CONTACT SUPPORT
-
-    elif call.data == "support":
-
-        bot.answer_callback_query(
-            call.id,
-            url="https://t.me/VIPSUPPORRTBOT"
         )
 
     # MY PLAN
@@ -514,7 +497,11 @@ def callbacks(call):
         try:
             payment_id = int(payment_id_text)
         except ValueError:
-            bot.answer_callback_query(call.id, "Invalid payment ID!")
+
+            bot.answer_callback_query(
+                call.id,
+                "Invalid payment ID!"
+            )
             return
 
         with db_lock:
@@ -536,13 +523,12 @@ def callbacks(call):
             if action == "approve":
 
                 now = datetime.now()
+                base = now
 
                 existing = conn.execute(
                     "SELECT expiry FROM subscriptions WHERE user_id = ?",
                     (payment["user_id"],)
                 ).fetchone()
-
-                base = now
 
                 if existing:
 
@@ -573,7 +559,7 @@ def callbacks(call):
                 ))
 
                 conn.execute(
-                    "UPDATE payments SET status = 'approved' WHERE id = ? AND status = 'pending'",
+                    "UPDATE payments SET status = 'approved' WHERE id = ?",
                     (payment_id,)
                 )
 
@@ -582,13 +568,16 @@ def callbacks(call):
             else:
 
                 conn.execute(
-                    "UPDATE payments SET status = 'rejected' WHERE id = ? AND status = 'pending'",
+                    "UPDATE payments SET status = 'rejected' WHERE id = ?",
                     (payment_id,)
                 )
 
                 conn.commit()
 
-        bot.answer_callback_query(call.id, "Payment processed!")
+        bot.answer_callback_query(
+            call.id,
+            "Payment processed!"
+        )
 
         try:
 
@@ -604,8 +593,8 @@ def callbacks(call):
                     "Thank you for purchasing VIP!"
                 )
 
-                new_caption = (
-                    f"✅ PAYMENT APPROVED\n\n"
+                admin_result = (
+                    "✅ PAYMENT APPROVED\n\n"
                     f"Payment ID: #{payment_id}\n"
                     f"User ID: {payment['user_id']}\n"
                     f"Plan: {payment['plan']}\n"
@@ -621,14 +610,14 @@ def callbacks(call):
                     "Please contact support if you believe this is a mistake."
                 )
 
-                new_caption = (
-                    f"❌ PAYMENT REJECTED\n\n"
+                admin_result = (
+                    "❌ PAYMENT REJECTED\n\n"
                     f"Payment ID: #{payment_id}\n"
                     f"User ID: {payment['user_id']}"
                 )
 
             bot.edit_message_caption(
-                new_caption,
+                admin_result,
                 chat_id=chat_id,
                 message_id=message_id,
                 reply_markup=None
@@ -646,9 +635,9 @@ def callbacks(call):
         )
 
 
-# =================================
+# =====================================
 # RUN BOT
-# =================================
+# =====================================
 
 print("🔥 VIP STORE BOT STARTED SUCCESSFULLY!")
 
